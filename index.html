@@ -1,1 +1,222 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Tiên Đạo Vô Cực</title>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body,#game{width:100%;height:100%;overflow:hidden;background:#101810;touch-action:none}
+canvas{display:block}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<script>
+const MAP_FILE = "craft-1-fast_Premium_Chinese_Xianxia_cultivation_RPG_game_environment_2D_top-down_3_4_perspec-0.jpg";
+const PLAYER_FILE = "Player.png";
 
+class TienDao extends Phaser.Scene {
+  constructor(){
+    super("TienDao");
+    this.joy={active:false,id:null,x:0,y:0,dx:0,dy:0};
+  }
+
+  preload(){
+    this.load.image("map",MAP_FILE);
+    this.load.image("player",PLAYER_FILE);
+
+    this.load.on("loaderror",file=>{
+      this.loadError = "Không tải được: "+file.key;
+    });
+  }
+
+  create(){
+    if(!this.textures.exists("map") || !this.textures.exists("player")){
+      this.add.text(20,30,
+        "KHÔNG TẢI ĐƯỢC ẢNH\n"+(this.loadError||"Kiểm tra tên file và vị trí ảnh trên GitHub."),
+        {font:"16px Arial",color:"#ffffff",wordWrap:{width:330}}
+      );
+      return;
+    }
+
+    const map=this.textures.get("map").getSourceImage();
+    const playerImage=this.textures.get("player").getSourceImage();
+
+    const scale=Math.max(
+      1.5,
+      this.scale.width*1.2/map.width,
+      this.scale.height*1.2/map.height
+    );
+
+    this.worldW=Math.ceil(map.width*scale);
+    this.worldH=Math.ceil(map.height*scale);
+
+    this.physics.world.setBounds(0,0,this.worldW,this.worldH);
+
+    this.add.image(0,0,"map")
+      .setOrigin(0,0)
+      .setDisplaySize(this.worldW,this.worldH)
+      .setDepth(-100);
+
+    const characterScale=70/playerImage.height;
+
+    this.player=this.physics.add.image(
+      this.worldW/2,
+      this.worldH/2,
+      "player"
+    );
+
+    this.player.setScale(characterScale);
+    this.player.setDepth(100);
+    this.player.setCollideWorldBounds(true);
+    this.player.setDamping(true);
+    this.player.setDrag(1000);
+    this.player.setMaxVelocity(190);
+
+    this.player.body.setSize(
+      playerImage.width*0.45,
+      playerImage.height*0.35
+    );
+    this.player.body.setOffset(
+      playerImage.width*0.275,
+      playerImage.height*0.6
+    );
+
+    this.cameras.main.setBounds(0,0,this.worldW,this.worldH);
+    this.cameras.main.startFollow(this.player,true,0.1,0.1);
+
+    this.keys=this.input.keyboard.addKeys({
+      up:"W",down:"S",left:"A",right:"D",
+      up2:"UP",down2:"DOWN",left2:"LEFT",right2:"RIGHT"
+    });
+
+    this.createJoystick();
+    this.createInterface();
+  }
+
+  createJoystick(){
+    this.joyBase=this.add.circle(0,0,49,0x15251d,0.75)
+      .setScrollFactor(0)
+      .setDepth(2000)
+      .setStrokeStyle(2,0xc7b78c,0.85);
+
+    this.joyKnob=this.add.circle(0,0,22,0xc7b78c,0.95)
+      .setScrollFactor(0)
+      .setDepth(2001);
+
+    this.resetJoystick();
+
+    this.input.on("pointerdown",p=>{
+      if(p.x<this.scale.width*0.48 &&
+         p.y>this.scale.height*0.42 &&
+         !this.joy.active){
+        this.joy.active=true;
+        this.joy.id=p.id;
+        this.joy.x=p.x;
+        this.joy.y=p.y;
+        this.joy.dx=0;
+        this.joy.dy=0;
+        this.joyBase.setPosition(p.x,p.y);
+        this.joyKnob.setPosition(p.x,p.y);
+      }
+    });
+
+    this.input.on("pointermove",p=>{
+      if(!this.joy.active || p.id!==this.joy.id)return;
+
+      const dx=p.x-this.joy.x;
+      const dy=p.y-this.joy.y;
+      const len=Math.hypot(dx,dy);
+      const factor=len>45?45/len:1;
+
+      this.joy.dx=dx*factor/45;
+      this.joy.dy=dy*factor/45;
+
+      this.joyKnob.setPosition(
+        this.joy.x+dx*factor,
+        this.joy.y+dy*factor
+      );
+    });
+
+    const release=p=>{
+      if(!this.joy.active || p.id!==this.joy.id)return;
+      this.joy.active=false;
+      this.joy.dx=0;
+      this.joy.dy=0;
+      this.resetJoystick();
+    };
+
+    this.input.on("pointerup",release);
+    this.input.on("pointerupoutside",release);
+    this.scale.on("resize",()=>this.resetJoystick());
+  }
+
+  resetJoystick(){
+    if(!this.joyBase)return;
+    const x=92;
+    const y=this.scale.height-95;
+    this.joyBase.setPosition(x,y);
+    this.joyKnob.setPosition(x,y);
+  }
+
+  createInterface(){
+    this.add.rectangle(120,39,224,65,0x101a15,0.82)
+      .setScrollFactor(0).setDepth(3000);
+
+    this.add.text(19,14,
+      "TIÊN ĐẠO VÔ CỰC\nLuyện Khí tầng 1  •  HP 100/100",
+      {font:"bold 13px Arial",color:"#ead8ad",lineSpacing:7}
+    ).setScrollFactor(0).setDepth(3001);
+
+    this.add.text(this.scale.width-12,18,"THANH VÂN SƠN",{
+      font:"bold 13px Arial",color:"#ead8ad"
+    }).setOrigin(1,0).setScrollFactor(0).setDepth(3001);
+  }
+
+  update(){
+    if(!this.player || !this.player.active)return;
+
+    let x=0,y=0;
+
+    if(this.keys.left.isDown||this.keys.left2.isDown)x--;
+    if(this.keys.right.isDown||this.keys.right2.isDown)x++;
+    if(this.keys.up.isDown||this.keys.up2.isDown)y--;
+    if(this.keys.down.isDown||this.keys.down2.isDown)y++;
+
+    if(this.joy.active){
+      x=this.joy.dx;
+      y=this.joy.dy;
+    }
+
+    const len=Math.hypot(x,y);
+    if(len>1){x/=len;y/=len;}
+
+    this.player.setAcceleration(x*1100,y*1100);
+
+    if(x===0)this.player.setAccelerationX(0);
+    if(y===0)this.player.setAccelerationY(0);
+  }
+}
+
+const config={
+  type:Phaser.AUTO,
+  parent:"game",
+  backgroundColor:"#101810",
+  scale:{
+    mode:Phaser.Scale.RESIZE,
+    autoCenter:Phaser.Scale.CENTER_BOTH
+  },
+  input:{activePointers:3},
+  physics:{
+    default:"arcade",
+    arcade:{debug:false}
+  },
+  scene:[TienDao]
+};
+
+new Phaser.Game(config);
+</script>
+</body>
+</html>
